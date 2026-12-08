@@ -1,3 +1,4 @@
+import { getDocumentProxy, getResolvedPDFJS } from "unpdf";
 import { AppError } from "./errors";
 
 /**
@@ -37,18 +38,17 @@ export function isPdf(buffer: Buffer): boolean {
 export async function analyzePdf(buffer: Buffer): Promise<PdfAnalysis> {
   if (!isPdf(buffer)) throw new AppError(400, "Uploaded file is not a PDF");
 
-  // pdfjs-dist 3.x legacy build is CommonJS-compatible and runs headless in Node.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const pdfjs: any = require("pdfjs-dist/legacy/build/pdf.js");
+  // unpdf bundles a serverless-safe build of pdf.js - no worker or DOM needed.
+  // getResolvedPDFJS() gives us the underlying pdf.js module (OPS constants).
+  const pdfjs: any = await getResolvedPDFJS();
 
   let doc: any;
   try {
-    doc = await pdfjs.getDocument({
-      data: new Uint8Array(buffer),
+    doc = await getDocumentProxy(new Uint8Array(buffer), {
       isEvalSupported: false,
       useSystemFonts: false,
       disableFontFace: true,
-    }).promise;
+    });
   } catch {
     throw new AppError(400, "Could not read this PDF");
   }
@@ -106,7 +106,10 @@ export async function analyzePdf(buffer: Buffer): Promise<PdfAnalysis> {
       }
     }
   } finally {
-    await doc.destroy().catch(() => undefined);
+    // unpdf's proxy exposes no destroy(); release the doc via its loading task.
+    await (doc.loadingTask?.destroy?.() ?? doc.cleanup?.() ?? Promise.resolve()).catch(
+      () => undefined,
+    );
   }
 
   let text = parts.join("\n");
