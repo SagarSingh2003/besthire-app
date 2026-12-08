@@ -1,4 +1,4 @@
-import { getDocumentProxy, getResolvedPDFJS } from "unpdf";
+import { pathToFileURL } from "node:url";
 import { AppError } from "./errors";
 
 /**
@@ -30,6 +30,24 @@ export interface PdfAnalysis {
 const MAX_PAGES = 10;
 const MAX_CHARS = 30_000;
 
+interface UnpdfModule {
+  getDocumentProxy(data: Uint8Array, parameters?: Record<string, unknown>): Promise<any>;
+  getResolvedPDFJS(): Promise<any>;
+}
+
+// unpdf is ESM-only while this backend compiles to CommonJS. A static import
+// becomes require(), which runtimes without require(esm) support (e.g. Vercel's
+// Node) reject with ERR_REQUIRE_ESM. A real dynamic import() works everywhere:
+// - require.resolve keeps the dependency statically traceable for bundlers,
+// - new Function keeps tsc from rewriting import() into require().
+function loadUnpdf(): Promise<UnpdfModule> {
+  const url = pathToFileURL(require.resolve("unpdf")).href;
+  const importEsm = new Function("specifier", "return import(specifier)") as (
+    specifier: string,
+  ) => Promise<UnpdfModule>;
+  return importEsm(url);
+}
+
 export function isPdf(buffer: Buffer): boolean {
   return buffer.length >= 5 && buffer.subarray(0, 5).toString("latin1") === "%PDF-";
 }
@@ -40,6 +58,7 @@ export async function analyzePdf(buffer: Buffer): Promise<PdfAnalysis> {
 
   // unpdf bundles a serverless-safe build of pdf.js - no worker or DOM needed.
   // getResolvedPDFJS() gives us the underlying pdf.js module (OPS constants).
+  const { getDocumentProxy, getResolvedPDFJS } = await loadUnpdf();
   const pdfjs: any = await getResolvedPDFJS();
 
   let doc: any;
