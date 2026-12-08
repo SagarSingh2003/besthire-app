@@ -1,10 +1,10 @@
-# fly.toml app configuration file generated for besthire-app-3mx5nq-red-island-1289 on 2026-12-08T08:42:18Z
+# fly.toml app configuration file generated for besthire-app on 2026-12-08T10:12:45Z
 #
 # See https://docs.fly.io/reference/configuration for information about how to use this file.
 #
 
-app = 'besthire-app-3mx5nq-red-island-1289'
-primary_region = 'sin'
+app = 'besthire-app'
+primary_region = 'iad'
 
 [build]
   dockerfile = 'Dockerfile'
@@ -20,6 +20,6 @@ primary_region = 'sin'
   min_machines_running = 0
 
 [[vm]]
-  memory = '512mb'
+  memory = '256mb'
   cpu_kind = 'shared'
   cpus = 1
