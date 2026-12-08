@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "acme-software",
+      "articleUrl": "https://news.example.test/acme-raises",
+      "companyName": "Acme AI",
+      "domain": "acme.com",
+      "founders": ["Jane Doe"],
+      "linkedinUrl": "https://www.linkedin.com/company/acme-ai",
+      "isSoftware": true,
+      "isTooLarge": false,
+      "pages": {
+        "https://news.example.test/acme-raises": "<html><head><title>Acme AI raises $12M Series A</title></head><body><p>Acme AI, a compliance automation startup, raised $12M in Series A funding.</p><p><a href=\"https://acme.com\">Acme AI</a></p></body></html>",
+        "https://acme.com/": "<html><head><title>Acme AI - compliance automation</title><meta name=\"description\" content=\"Acme AI builds compliance software for developers.\"></head><body><p>We build software for engineering teams.</p></body></html>",
+        "https://acme.com/team": "<html><body><main><h1>Team</h1><p>Jane Doe is the co-founder and CEO of Acme AI.</p><p>Contact: jane.doe@acme.com</p><a href=\"https://www.linkedin.com/company/acme-ai\">LinkedIn</a></main></body></html>"
+      }
+    },
+    {
+      "id": "bright-agency",
+      "articleUrl": "https://news.example.test/bright-raises",
+      "companyName": "Bright Studio",
+      "domain": "brightstudio.com",
+      "founders": [],
+      "linkedinUrl": null,
+      "isSoftware": false,
+      "isTooLarge": false,
+      "pages": {
+        "https://news.example.test/bright-raises": "<html><head><title>Bright Studio raises $2M</title></head><body><p>Bright Studio raised $2M from local investors.</p><p><a href=\"https://brightstudio.com\">Bright Studio</a></p></body></html>",
+        "https://brightstudio.com/": "<html><head><title>Bright Studio</title><meta name=\"description\" content=\"Bright Studio is a branding agency.\"></head><body><p>We are a branding agency for hotels and restaurants.</p></body></html>"
+      }
+    },
+    {
+      "id": "mega-cloud",
+      "articleUrl": "https://news.example.test/mega-raises",
+      "companyName": "Mega Cloud",
+      "domain": "megacloud.com",
+      "founders": ["Priya Nair"],
+      "linkedinUrl": "https://www.linkedin.com/company/mega-cloud",
+      "isSoftware": true,
+      "isTooLarge": true,
+      "pages": {
+        "https://news.example.test/mega-raises": "<html><head><title>Mega Cloud raises $200M Series D</title></head><body><p>Mega Cloud has 450 employees and raised a Series D.</p><p><a href=\"https://megacloud.com\">Mega Cloud</a></p></body></html>",
+        "https://megacloud.com/": "<html><head><title>Mega Cloud</title></head><body><p>Mega Cloud is publicly traded on NASDAQ: MEGA. We build cloud software for enterprises and have 450 employees.</p></body></html>",
+        "https://megacloud.com/team": "<html><body><main><h1>Leadership</h1><p>Priya Nair is the co-founder and CEO of Mega Cloud.</p><a href=\"https://www.linkedin.com/company/mega-cloud\">LinkedIn</a></main></body></html>"
+      }
+    }
+  ]
+}

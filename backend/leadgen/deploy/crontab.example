@@ -1,0 +1,5 @@
+# Optional cron schedule. BullMQ repeatable jobs already schedule discover;
+# this is for deployments that prefer an external trigger.
+#
+# Enqueue a discover job every 30 minutes (the worker service must be running).
+*/30 * * * * cd /srv/leadgen && /usr/bin/npm run discover:once >> /var/log/leadgen-discover.log 2>&1

@@ -1,0 +1,48 @@
+{
+  "name": "leadgen",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lead generation service: funding news -> company domain, founders, ranked founder email, LinkedIn URL",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "eval": "tsx evals/cli.ts",
+    "status": "tsx src/cli/status.ts",
+    "discover:once": "tsx src/cli/discover-once.ts",
+    "demo:e2e": "tsx scripts/demo-e2e.ts",
+    "pipeline:kick": "tsx scripts/enqueue-resolve.ts"
+  },
+  "dependencies": {
+    "bullmq": "6.7.13",
+    "dotenv": "18.0.10",
+    "drizzle-orm": "0.45.4",
+    "fastify": "5.12.8",
+    "ioredis": "6.1.1",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "tldts": "7.6.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
+    "eslint": "10.16.0",
+    "pino-pretty": "13.2.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

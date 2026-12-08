@@ -1,0 +1,31 @@
+# Optional external schedule.
+#
+# The service already schedules `discover` with BullMQ repeatable jobs every
+# DISCOVER_INTERVAL_MS. Use this only when you cannot keep the worker running
+# or want an independent trigger. It needs a SELF-HOSTED runner with network
+# access to Redis, so it is shipped as an example, not an active workflow.
+name: leadgen-discover
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  enqueue-discover:
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: leadgen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run discover:once
+        env:
+          DATABASE_URL: ${{ secrets.LEADGEN_DATABASE_URL }}
+          REDIS_URL: ${{ secrets.LEADGEN_REDIS_URL }}
+          CONTACT_EMAIL: ${{ secrets.LEADGEN_CONTACT_EMAIL }}

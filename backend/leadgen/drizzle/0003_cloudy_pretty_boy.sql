@@ -1,0 +1,1 @@
+ALTER TABLE "leadgen"."companies" ADD COLUMN "description" text;

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Crunchbase News</title>
+  <link href="https://news.crunchbase.com/" rel="alternate"/>
+  <entry>
+    <title>Nimbus Cloud closes $30M Series C</title>
+    <link rel="alternate" href="https://news.crunchbase.com/cloud/nimbus-closes-30m/"/>
+    <published>2026-12-06T10:00:00Z</published>
+    <summary>Nimbus Cloud, a cloud infrastructure company, announced $30 million in Series C funding.</summary>
+  </entry>
+</feed>

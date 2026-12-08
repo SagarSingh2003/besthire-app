@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>TechCrunch Venture</title>
+    <link>https://techcrunch.com/category/venture/</link>
+    <item>
+      <title>Acme AI raises $12M Series A to automate compliance</title>
+      <link>https://techcrunch.com/2026/12/05/acme-ai-raises-12m/</link>
+      <pubDate>Sat, 05 Dec 2026 14:00:00 +0000</pubDate>
+      <description><![CDATA[<p>Acme AI, a compliance automation startup, has raised $12 million in Series A funding. Founders Jane Doe and John Roe said the round will fund hiring.</p>]]></description>
+    </item>
+    <item>
+      <title>The best developer tools we tried this year</title>
+      <link>https://techcrunch.com/2026/12/04/best-dev-tools/</link>
+      <pubDate>Fri, 04 Dec 2026 09:00:00 +0000</pubDate>
+      <description>Our annual roundup &amp; hands-on notes.</description>
+    </item>
+  </channel>
+</rss>

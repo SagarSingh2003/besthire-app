@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+*.log
+coverage/
+
+# Eval data: the hand-labeled set contains real founder names - never commit it.
+evals/dataset/
+# Saved eval runs.
+evals/results/

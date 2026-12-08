@@ -1,0 +1,353 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CANDIDATE
+  COMPANY
+  ADMIN
+}
+
+enum JobStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum JobSource {
+  INHOUSE
+  SCRAPED
+}
+
+enum ProofType {
+  GITHUB_REPO
+  PORTFOLIO
+  PROJECT
+  CERT
+  OTHER
+}
+
+enum ApplicationStatus {
+  APPLIED
+  SHORTLISTED
+  INTERVIEW
+  OFFERED
+  HIRED
+  REJECTED
+  WITHDRAWN
+}
+
+enum InterestDecision {
+  YES
+  NO
+}
+
+enum InterestSource {
+  FEED
+  ONBOARDING_CHOICE
+}
+
+enum HireStatus {
+  PENDING_CANDIDATE_CONFIRMATION
+  CONFIRMED_BY_CANDIDATE
+  VERIFIED
+  INVOICED
+  PAID
+  REJECTED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  WHATSAPP
+}
+
+enum ResumeStatus {
+  NONE
+  UPLOADED
+}
+
+enum CompanySize {
+  STARTUP
+  MNC
+}
+
+enum CalibrationTestKey {
+  PROOF_PREFERENCE
+  COMPANY_SIZE
+  COMP_VS_SECURITY
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         Role
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  candidateProfile CandidateProfile?
+  // A COMPANY user owns exactly one company in the PoC (member invites are a later phase).
+  ownedCompany     Company?          @relation("CompanyOwner")
+  notifications    Notification[]
+
+  @@map("users")
+}
+
+model CandidateProfile {
+  id                 String       @id @default(cuid())
+  userId             String       @unique
+  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headline           String?
+  summary            String?
+  // Content the candidate wrote (essay, email, post) used to mimic their style
+  // when drafting cold outreach. Kept short and capped by the API.
+  writingSamples     String[] @default([]) @map("writing_samples")
+  skills             String[]
+  location           String?
+  preferredWorkModes String[] // e.g. ["REMOTE", "HYBRID"]
+  compMin            Int? // preferred annual comp range (lower bound)
+  compMax            Int?
+  // When true, the feed hides jobs whose known salaryMax is below compMin.
+  hideBelowComp      Boolean      @default(false)
+  graduationStatus   String? // e.g. GRADUATED, STUDENT, DROPPED_OUT
+  graduationYear     Int?
+  yearsOfExperience  Float?
+  noticePeriod       String?
+  githubUrl          String?
+  linkedinUrl        String?
+  portfolioUrl       String?
+  resumeUrl          String?
+  // Uploaded resume (private object storage). Access is only via short-lived presigned URLs.
+  resumeObjectKey    String?
+  resumeFileName     String?
+  resumeStatus       ResumeStatus @default(NONE)
+  resumeUploadedAt   DateTime?
+  phone              String?
+  // Stored now, used by the WhatsApp connector in v2. Nothing sends in v1.
+  whatsappOptIn      Boolean      @default(false)
+  extraContext       String?
+  experiences        Json? // [{ title, company, startDate, endDate, description }]
+  educations         Json? // [{ institution, degree, field, graduationYear }]
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  proofs       ProofOfWork[]
+  applications Application[]
+  interests    CandidateInterest[]
+  hires        HireRecord[]
+  calibration  CalibrationResponse[]
+
+  @@map("candidate_profiles")
+}
+
+model Company {
+  id          String       @id @default(cuid())
+  // Scraped companies have no owner; registered companies always do.
+  ownerId     String?      @unique
+  owner       User?        @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  name        String
+  website     String?
+  domain      String? // e.g. acme.com — helps admin attribution checks later
+  industry    String?
+  description String?
+  companySize CompanySize?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  jobs  JobPost[]
+  hires HireRecord[]
+
+  @@map("companies")
+}
+
+model JobPost {
+  id                      String    @id @default(cuid())
+  companyId               String
+  company                 Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  slug                    String    @unique
+  title                   String
+  description             String // JD text (markdown ok)
+  skills                  String[] // required skills
+  niceToHaveSkills        String[]
+  // Skills guessed from the company/role when there is no JD. Shown marked as inferred.
+  inferredSkills          String[] @default([])
+  workMode                String    @default("REMOTE") // REMOTE | HYBRID | ONSITE
+  location                String?
+  salaryMin               Int?
+  salaryMax               Int?
+  experienceLevel         String? // e.g. ENTRY, MID, SENIOR, STAFF
+  // Preferred years of experience (inclusive range). Null on either side = open.
+  experienceMin           Float?
+  experienceMax           Float?
+  status                  JobStatus @default(DRAFT)
+  // Compulsory take-home task (company-generated). Candidates must submit a link.
+  assignment              String?
+  // INHOUSE = posted by a company through BestHire; SCRAPED = imported from leadgen.
+  source                  JobSource @default(INHOUSE)
+  // [{ skill?, type?, description, required }] — lets companies ask for proof per skill.
+  proofRequirements       Json?
+  // { requiredFields: string[], customQuestions: [{ key, label, type, required, options? }] }
+  // Drives one-click apply: candidate is only prompted for fields absent from their profile.
+  applicationRequirements Json?
+  directApplyUrl          String? // official external apply link from the JD, if any
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  applications Application[]
+  interests    CandidateInterest[]
+  hires        HireRecord[]
+
+  @@index([status])
+  @@map("job_posts")
+}
+
+model ProofOfWork {
+  id          String           @id @default(cuid())
+  candidateId String
+  candidate   CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  // type and skills are DERIVED server-side from url + description (never user-supplied).
+  type        ProofType        @default(PROJECT)
+  description String
+  url         String
+  skills      String[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([candidateId])
+  @@map("proofs_of_work")
+}
+
+model Application {
+  id                String            @id @default(cuid())
+  // Public-facing attribution code, e.g. BH-7K2QX9. Printed on every payload touching this application.
+  code              String            @unique
+  jobId             String
+  job               JobPost           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidateId       String
+  candidate         CandidateProfile  @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  status            ApplicationStatus @default(APPLIED)
+  proofIds          String[] // proofs attached to this application at apply time
+  // Link the candidate submitted for the job's compulsory assignment, if any.
+  assignmentUrl     String?
+  // Frozen copy of the candidate profile + proofs + answers exactly as submitted.
+  // Later profile edits never rewrite what the company saw or what was attributed.
+  profileSnapshot   Json
+  answers           Json? // merged custom-question answers (incl. anything prompted at apply)
+  salaryExpectation Int? // snapshot: answers.salaryExpectation ?? profile.compMin
+  coreScore         Int               @default(0) // 0-100 core fit at apply time (snapshot inputs)
+  priorityScore     Int               @default(0) // coreScore + proof bonus at apply time
+  hasRelevantProof  Boolean           @default(false)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  history ApplicationStatusHistory[]
+  hire    HireRecord?
+
+  @@unique([jobId, candidateId])
+  @@index([status])
+  @@index([priorityScore])
+  @@map("applications")
+}
+
+model ApplicationStatusHistory {
+  id            String             @id @default(cuid())
+  applicationId String
+  application   Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  fromStatus    ApplicationStatus?
+  toStatus      ApplicationStatus
+  actorUserId   String?
+  actorRole     Role?
+  note          String?
+  createdAt     DateTime           @default(now())
+
+  @@index([applicationId])
+  @@map("application_status_history")
+}
+
+model CandidateInterest {
+  id                String           @id @default(cuid())
+  candidateId       String
+  candidate         CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  jobId             String
+  job               JobPost          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  decision          InterestDecision
+  source            InterestSource   @default(FEED)
+  // For ONBOARDING_CHOICE pairs: the other job this one was chosen over / lost to.
+  selectedOverJobId String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([candidateId, jobId, source])
+  @@index([candidateId])
+  @@map("candidate_interests")
+}
+
+model HireRecord {
+  id                   String           @id @default(cuid())
+  applicationId        String           @unique
+  application          Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  jobId                String
+  job                  JobPost          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  companyId            String
+  company              Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  candidateId          String
+  candidate            CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  annualSalary         Int // snapshot supplied by the company when marking hired
+  feePercent           Int              @default(10)
+  feeAmount            Int // computed server-side: round(annualSalary * feePercent / 100)
+  title                String?
+  joiningDate          DateTime?
+  offerLetterUrl       String?
+  status               HireStatus       @default(PENDING_CANDIDATE_CONFIRMATION)
+  hiredAt              DateTime         @default(now())
+  candidateConfirmedAt DateTime?
+  verifiedAt           DateTime?
+  verifiedById         String?
+  verificationNote     String?
+  invoiceRef           String?
+  paymentRef           String?
+  paidAt               DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  @@index([companyId])
+  @@index([status])
+  @@map("hire_records")
+}
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel   NotificationChannel @default(IN_APP)
+  type      String // e.g. NEW_APPLICATION, APPLICATION_STATUS, HIRE_MARKED, HIRE_VERIFIED
+  title     String
+  body      String?
+  payload   Json?
+  isRead    Boolean             @default(false)
+  createdAt DateTime            @default(now())
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model CalibrationResponse {
+  id          String             @id @default(cuid())
+  candidateId String
+  candidate   CandidateProfile   @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  testKey     CalibrationTestKey
+  choice      String // option id chosen, e.g. STARTUP | MNC | MNC_LOW_COMP | STARTUP_HIGH_COMP
+  optionsJson Json // the two options as presented (dynamic comp numbers, labels)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@unique([candidateId, testKey])
+  @@map("calibration_responses")
+}
