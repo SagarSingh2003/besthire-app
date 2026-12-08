@@ -21,7 +21,11 @@ type AttemptResult<T> = { kind: "ok"; value: T } | { kind: "not_found" } | { kin
  * One generateContent call. Failures are logged (status + short body, never the
  * key or URL) so a silently-disabled AI feature can be diagnosed from the logs.
  */
-async function attempt<T>(model: string, opts: GeminiJsonOptions): Promise<AttemptResult<T>> {
+async function attempt<T>(
+  model: string,
+  opts: GeminiJsonOptions,
+  allowRetry = true,
+): Promise<AttemptResult<T>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 10_000);
   try {
@@ -51,6 +55,13 @@ async function attempt<T>(model: string, opts: GeminiJsonOptions): Promise<Attem
     if (!res.ok) {
       // eslint-disable-next-line no-console
       console.warn(`[gemini] ${model} -> HTTP ${res.status}: ${bodyText.slice(0, 300)}`);
+      // Some models (e.g. flash-lite) reject thinkingConfig with a 400 - retry once without it.
+      if (res.status === 400 && opts.thinkingBudget !== undefined && allowRetry) {
+        // eslint-disable-next-line no-console
+        console.warn(`[gemini] ${model} rejected thinkingConfig, retrying without it`);
+        const { thinkingBudget: _omit, ...rest } = opts;
+        return attempt<T>(model, rest, false);
+      }
       return res.status === 404 ? { kind: "not_found" } : { kind: "error" };
     }
 
