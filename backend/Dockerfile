@@ -4,11 +4,13 @@ FROM node:22-alpine AS build
 WORKDIR /app
 
 # All deps: dev deps are needed for tsc and the prisma CLI.
+# The package postinstall hook runs `prisma generate`, so the schema must be
+# copied before npm ci.
 COPY package.json package-lock.json ./
+COPY prisma ./prisma
 RUN npm ci
 
 # Generate the Prisma client for this platform (alpine/musl), then compile.
-COPY prisma ./prisma
 RUN npx prisma generate
 
 COPY tsconfig.json ./
