@@ -1,0 +1,24 @@
+# Fly.io config for the BestHire API.
+# Deploy from backend/:  fly launch   (first time)  /  fly deploy
+
+app = "besthire-api"        # must match your Fly app name
+primary_region = "bom"      # Mumbai - pick a region near your users
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Applies committed migrations on every deploy, before the new version starts.
+  release_command = "npx prisma migrate deploy"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0   # set to 1 during judging so demos never cold-start
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
