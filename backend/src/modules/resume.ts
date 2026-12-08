@@ -166,10 +166,17 @@ export async function resumeRoutes(app: FastifyInstance) {
     if (!profile.resumeObjectKey) throw notFound("Upload a resume first");
     if (!allowExtraction(profile.id)) throw new AppError(429, "Too many extractions — try again later");
 
+    const t0 = Date.now();
     const buffer = await getObjectBuffer(profile.resumeObjectKey);
+    req.log.info({ ms: Date.now() - t0, found: Boolean(buffer) }, "resume: storage fetch");
     if (!buffer) throw notFound("Uploaded resume not found");
 
+    const t1 = Date.now();
     const analysis = await analyzePdf(buffer);
+    req.log.info(
+      { ms: Date.now() - t1, pages: analysis.pages, chars: analysis.charCount },
+      "resume: pdf analysis",
+    );
     if (!analysis.text.trim()) {
       return {
         suggestedProfile: null,
@@ -179,7 +186,9 @@ export async function resumeRoutes(app: FastifyInstance) {
       };
     }
 
+    const t2 = Date.now();
     const ai = await extractResumeProfile(analysis.text);
+    req.log.info({ ms: Date.now() - t2, ok: Boolean(ai) }, "resume: gemini extraction");
     // Model unavailable (quota/outage): still prefill what regexes can prove.
     const extracted = ai ?? extractResumeProfileHeuristically(analysis.text);
 

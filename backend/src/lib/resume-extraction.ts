@@ -235,7 +235,7 @@ ${text}
     // makes the response unparseable. 8192 leaves headroom for the longest input.
     maxOutputTokens: 8192,
     // A full resume + 3k output tokens regularly takes >30s in practice.
-    timeoutMs: 60_000,
+    timeoutMs: 20_000,
     // Thinking tokens count against maxOutputTokens and truncated the JSON.
     thinkingBudget: 0,
   });
