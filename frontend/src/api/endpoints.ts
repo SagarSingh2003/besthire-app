@@ -83,10 +83,10 @@ export const candidateApi = {
       maxBytes: number;
     }>('/candidate/resume/upload-url', { method: 'POST', body: input }),
 
-  resumeComplete: (objectKey: string) =>
+  resumeComplete: (objectKey: string, fileName?: string) =>
     apiFetch<{ resume: { status: string; fileName: string | null; uploadedAt: string | null } }>(
       '/candidate/resume/complete',
-      { method: 'POST', body: { objectKey } },
+      { method: 'POST', body: fileName ? { objectKey, fileName } : { objectKey } },
     ),
 
   /** Fallback upload through the API when browser->storage uploads are blocked (bucket CORS). */
@@ -94,7 +94,7 @@ export const candidateApi = {
     apiFetch<{
       objectKey: string;
       resume: { status: string; fileName: string | null; uploadedAt: string | null };
-    }>('/candidate/resume/file', { method: 'POST', body: file }),
+    }>(`/candidate/resume/file?fileName=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }),
 
   /** Reads the uploaded resume and returns a suggested profile (never saved). */
   resumeExtract: () => apiFetch<ResumeExtractResponse>('/candidate/resume/extract', { method: 'POST' }),
@@ -327,14 +327,19 @@ export const companyApi = {
       }),
     ),
 
-  updateApplicationStatus: (applicationId: string, status: ApplicationStatus, note?: string) =>
-    apiFetch<{ application: Application }>(
+  /** Short-lived, forced-download URL for the resume on an application. */
+  applicationResume: (applicationId: string) =>
+    apiFetch<{ url: string; fileName: string; expiresIn: number }>(
+      `/company/applications/${encodeURIComponent(applicationId)}/resume`,
+    ),
+
+  updateApplicationStatus: (applicationId: string, status: ApplicationStatus, note?: string) =>    apiFetch<{ application: Application }>(
       `/company/applications/${encodeURIComponent(applicationId)}/status`,
       { method: 'PATCH', body: { status, ...(note ? { note } : {}) } },
     ),
 
   /** Marks a candidate hired through BestHire (fee is computed server-side). */
-  hire: (applicationId: string, input: { annualSalary: number; joiningDate?: string; title?: string }) =>
+  hire: (applicationId: string, input: { annualSalary: number; joiningDate?: string; title?: string; acceptFee: boolean }) =>
     apiFetch<{ hire: HireRecord }>(
       `/company/applications/${encodeURIComponent(applicationId)}/hire`,
       { method: 'POST', body: input },

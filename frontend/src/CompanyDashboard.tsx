@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, FileCheck2, Inbox, Sparkles } from 'lucide-react';
+import { Check, Download, FileCheck2, FileText, Inbox, Sparkles } from 'lucide-react';
 import { ApiError } from './api/client';
 import { companyApi } from './api/endpoints';
 import type { Application, ApplicationStatus, Company, JobPost } from './api/types';
@@ -46,8 +46,9 @@ export function CompanyDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [hireFor, setHireFor] = useState<string | null>(null);
-  const [hireSalary, setHireSalary] = useState('');
+  const [resumeBusyId, setResumeBusyId] = useState<string | null>(null);  const [hireSalary, setHireSalary] = useState('');
   const [hireDate, setHireDate] = useState('');
+  const [acceptFee, setAcceptFee] = useState(false);
   const [hireBusy, setHireBusy] = useState(false);
   const [hireError, setHireError] = useState<string | null>(null);
 
@@ -90,8 +91,7 @@ export function CompanyDashboard() {
     };
   }, [statusFilter]);
 
-  async function moveApplication(application: Application, status: ApplicationStatus) {
-    setBusyId(application.id);
+  async function moveApplication(application: Application, status: ApplicationStatus) {    setBusyId(application.id);
     try {
       const { application: updated } = await companyApi.updateApplicationStatus(
         application.id,
@@ -107,6 +107,19 @@ export function CompanyDashboard() {
     }
   }
 
+  async function downloadResume(application: Application) {
+    setResumeBusyId(application.id);
+    setError(null);
+    try {
+      const { url } = await companyApi.applicationResume(application.id);
+      window.open(url, '_blank', 'noopener');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not fetch that resume.');
+    } finally {
+      setResumeBusyId(null);
+    }
+  }
+
   async function markHired(application: Application) {
     const annualSalary = Number(hireSalary);
     if (!Number.isFinite(annualSalary) || annualSalary <= 0) {
@@ -119,6 +132,7 @@ export function CompanyDashboard() {
       const { hire } = await companyApi.hire(application.id, {
         annualSalary: Math.round(annualSalary),
         joiningDate: hireDate ? new Date(hireDate).toISOString() : undefined,
+        acceptFee: true,
       });
       setApplications((current) =>
         current.map((item) =>
@@ -139,6 +153,7 @@ export function CompanyDashboard() {
       setHireFor(null);
       setHireSalary('');
       setHireDate('');
+      setAcceptFee(false);
     } catch (err) {
       setHireError(err instanceof ApiError ? err.message : 'Could not mark that candidate hired.');
     } finally {
@@ -232,6 +247,22 @@ export function CompanyDashboard() {
                 </span>
               </div>
 
+              {application.resumeFileName && (
+                <div className="application-resume">
+                  <FileText size={13} />
+                  <span className="application-resume-name">{application.resumeFileName}</span>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    disabled={resumeBusyId === application.id}
+                    onClick={() => void downloadResume(application)}
+                  >
+                    <Download size={12} />
+                    {resumeBusyId === application.id ? 'Preparing…' : 'Download resume'}
+                  </button>
+                </div>
+              )}
+
               <div className="application-stats">
                 <div>
                   <div className="field-label">Priority</div>
@@ -283,12 +314,13 @@ export function CompanyDashboard() {
                       <Check size={12} /> Move to {next.toLowerCase()}
                     </button>
                   ))}
-                  {!application.hire && application.status !== 'REJECTED' && (
+                  {!application.hire && application.status === 'OFFERED' && (
                     <button
                       className="btn gold"
                       onClick={() => {
                         setHireFor(hireFor === application.id ? null : application.id);
                         setHireError(null);
+                        setAcceptFee(false);
                       }}
                     >
                       <FileCheck2 size={12} /> Mark hired
@@ -321,14 +353,25 @@ export function CompanyDashboard() {
                     </label>
                   </div>
                   <p className="muted">
-                    The {`10%`} fee is computed by the server from this salary. The candidate must
-                    confirm joining before BestHire verifies the hire.
+                    Placement fee: 10% of the annual salary
+                    {Number(hireSalary) > 0
+                      ? ` = ₹${Math.round((Number(hireSalary) * 10) / 100).toLocaleString('en-IN')}`
+                      : ''}
+                    . The candidate must confirm joining before BestHire verifies the hire.
                   </p>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={acceptFee}
+                      onChange={(event) => setAcceptFee(event.target.checked)}
+                    />
+                    <span>I accept the 10% placement fee for this hire.</span>
+                  </label>
                   {hireError && <p className="auth-error">{hireError}</p>}
                   <div className="row-gap">
                     <button
                       className="btn primary"
-                      disabled={hireBusy}
+                      disabled={hireBusy || !acceptFee}
                       onClick={() => void markHired(application)}
                     >
                       {hireBusy ? 'Saving…' : 'Confirm hire'}

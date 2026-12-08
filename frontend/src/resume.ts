@@ -20,7 +20,7 @@ export async function uploadResumePdf(file: File): Promise<{ fileName: string | 
       body: file,
     });
     if (!put.ok) throw new Error('Direct upload failed');
-    const { resume } = await candidateApi.resumeComplete(upload.objectKey);
+    const { resume } = await candidateApi.resumeComplete(upload.objectKey, file.name);
     return resume;
   } catch {
     // Storage blocked the browser (e.g. no bucket CORS) - let the API store it.

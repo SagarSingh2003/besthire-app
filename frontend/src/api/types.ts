@@ -323,6 +323,9 @@ export interface HireSummary {
 /** Full hire record as returned by /candidate/hires and /company/hires. */
 export interface HireRecord extends HireSummary {
   feePercent?: number;
+  feeAgreedAt?: string | null;
+  /** Captured at hire time when the declared salary looked suspicious. */
+  salaryCheck?: string | null;
   joiningDate?: string | null;
   candidateConfirmedAt?: string | null;
   verifiedAt?: string | null;
@@ -389,6 +392,8 @@ export interface Application {
   priorityScore: number;
   hasRelevantProof: boolean;
   job?: Pick<JobPost, 'id' | 'title' | 'slug' | 'status'> & { company?: CompanySummary };
+  /** File name of the resume attached to this application (null when none). */
+  resumeFileName?: string | null;
   hire?: HireSummary | null;
   createdAt: string;
   updatedAt: string;

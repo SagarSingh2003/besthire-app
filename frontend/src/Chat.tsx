@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUp,
@@ -583,6 +583,10 @@ export function Chat({
   function toggleEmailPanel() {
     const next = !emailOpen;
     setEmailOpen(next);
+    if (next) {
+      // No collected address: the LinkedIn DM is the way in, so open that tab.
+      setOutreachTab(contact?.email?.address ? 'email' : 'dm');
+    }
     if (next && selectedJob && outreach === null && !outreachBusy) {
       void loadOutreach(selectedJob.id);
     }
@@ -770,9 +774,6 @@ export function Chat({
   // vague "proof of value". Only shown when there is an email to put it in.
   const savedProofUrl = savedProof?.url ?? null;
   const proofHasContext = Boolean(savedProofUrl && emailBody.trim());
-  const proofEmailNote = proofHasContext
-    ? savedProof?.label ?? 'A quick example of the work'
-    : null;
   const proofEmailSentence =
     proofHasContext && savedProof
       ? `\n\n${
@@ -780,6 +781,22 @@ export function Chat({
         }${savedProof.description}\n${savedProof.url}`
       : '';
   const emailBodyWithProof = `${emailBody}${proofEmailSentence}`;
+
+  /** Renders the mail body as plain text, with the proof URL as a highlighted link. */
+  function renderMailBody(text: string) {
+    if (!savedProofUrl || !text.includes(savedProofUrl)) return text;
+    const parts = text.split(savedProofUrl);
+    return parts.map((part, index) => (
+      <Fragment key={index}>
+        {part}
+        {index < parts.length - 1 && (
+          <a className="mail-link" href={savedProofUrl} target="_blank" rel="noreferrer">
+            {savedProofUrl}
+          </a>
+        )}
+      </Fragment>
+    ));
+  }
 
   const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1${
     recipientEmail ? `&to=${encodeURIComponent(recipientEmail)}` : ''
@@ -1401,24 +1418,7 @@ export function Chat({
                           <div><span>Subject</span><strong>{emailSubject}</strong></div>
                         </div>
                         {outreachBusy && <p className="muted gmail-note">Drafting in your voice…</p>}
-                        <div className="gmail-body">
-                          {emailBody}
-                          {proofEmailNote && savedProofUrl && (
-                            <a
-                              className="proof-link-tile"
-                              href={savedProofUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              <Sparkles size={12} />
-                              <span>
-                                <strong>{proofEmailNote}</strong>
-                                <span className="proof-link-desc">{savedProof?.description}</span>
-                                <span className="proof-link-url">{savedProofUrl}</span>
-                              </span>
-                            </a>
-                          )}
-                        </div>
+                        <div className="gmail-body">{renderMailBody(emailBodyWithProof)}</div>
                         <div className="gmail-actions">
                           <button type="button" className="btn primary" onClick={() => void copyEmail()}>
                             {emailCopied ? <Check size={13} /> : <Copy size={13} />}

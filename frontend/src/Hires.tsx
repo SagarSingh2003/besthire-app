@@ -13,7 +13,7 @@ function formatDate(value: string | null | undefined): string {
 
 function money(value: number | null | undefined): string {
   if (value == null) return '—';
-  return `$${Math.round(value).toLocaleString()}`;
+  return `₹${Math.round(value).toLocaleString('en-IN')}`;
 }
 
 function statusLabel(status: string): string {
@@ -171,6 +171,13 @@ export function Hires() {
                     </div>
                   )}
                 </div>
+
+                {isCompany && hire.salaryCheck && (
+                  <p className="muted">
+                    Salary flagged for review: {hire.salaryCheck}. BestHire verifies this before
+                    invoicing.
+                  </p>
+                )}
 
                 {!isCompany && pending && (
                   <div className="application-actions hire-actions">
