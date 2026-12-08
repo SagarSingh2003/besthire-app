@@ -27,6 +27,7 @@ async function attempt<T>(
   allowRetry = true,
 ): Promise<AttemptResult<T>> {
   const controller = new AbortController();
+  const startedAt = Date.now();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 10_000);
   try {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -96,7 +97,11 @@ async function attempt<T>(
     }
   } catch (err) {
     // eslint-disable-next-line no-console
-    console.warn(`[gemini] ${model} request failed: ${err instanceof Error ? err.message : "unknown"}`);
+    console.warn(
+      `[gemini] ${model} request failed after ${Date.now() - startedAt}ms (timeout ${
+        opts.timeoutMs ?? 10_000
+      }ms, prompt ${opts.prompt.length} chars): ${err instanceof Error ? err.message : "unknown"}`,
+    );
     return { kind: "error" };
   } finally {
     clearTimeout(timer);
