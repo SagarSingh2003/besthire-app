@@ -149,6 +149,7 @@ export async function adminRoutes(app: FastifyInstance) {
   });
 
   app.post("/admin/hires/:id/reject", { preHandler: [adminOnly] }, async (req) => {
+    const admin = getUser(req);
     const { id } = req.params as { id: string };
     const body = z.object({ note: z.string().max(2000).optional() }).parse(req.body ?? {});
     const hire = await transition(
@@ -160,6 +161,23 @@ export async function adminRoutes(app: FastifyInstance) {
         body: "BestHire admin could not verify this hire. Contact support with an offer letter if this is a mistake.",
       },
     );
+    // Reopen the application so the pipeline matches reality (a rejected hire
+    // must not leave the application stuck at HIRED).
+    if (hire.application.status === "HIRED") {
+      await prisma.$transaction(async (tx) => {
+        await tx.application.update({ where: { id: hire.application.id }, data: { status: "OFFERED" } });
+        await tx.applicationStatusHistory.create({
+          data: {
+            applicationId: hire.application.id,
+            fromStatus: "HIRED",
+            toStatus: "OFFERED",
+            actorUserId: admin.id,
+            actorRole: "ADMIN",
+            note: body.note ? `Hire rejected: ${body.note}` : "Hire rejected - application reopened",
+          },
+        });
+      });
+    }
     return { hire };
   });
 

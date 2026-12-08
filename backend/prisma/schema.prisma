@@ -306,6 +306,11 @@ model HireRecord {
   joiningDate          DateTime?
   offerLetterUrl       String?
   status               HireStatus       @default(PENDING_CANDIDATE_CONFIRMATION)
+  // The company accepted the placement-fee terms when marking the hire.
+  feeAgreedAt          DateTime?
+  // Captured at hire time when the declared salary looks off (below the posted
+  // range or below the candidate's expectation) so admins verify before invoicing.
+  salaryCheck          String?
   hiredAt              DateTime         @default(now())
   candidateConfirmedAt DateTime?
   verifiedAt           DateTime?

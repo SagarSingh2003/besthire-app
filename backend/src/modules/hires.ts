@@ -6,6 +6,7 @@ import { requireRole, getUser } from "../lib/auth";
 import { badRequest, notFound, conflict } from "../lib/errors";
 import { requireCandidateProfile, requireCompany, notify } from "../lib/helpers";
 import { env } from "../config";
+import { salaryCheck, placementFee } from "../lib/fees";
 
 const companyOnly = requireRole("COMPANY");
 const candidateOnly = requireRole("CANDIDATE");
@@ -15,6 +16,8 @@ const hireMarkSchema = z.object({
   joiningDate: z.string().datetime().optional(),
   title: z.string().max(300).optional(),
   offerLetterUrl: z.string().url().optional(),
+  // The company must explicitly accept the placement fee at hire time.
+  acceptFee: z.literal(true),
 });
 
 const confirmJoiningSchema = z.object({
@@ -42,30 +45,62 @@ export async function hireRoutes(app: FastifyInstance) {
       include: { candidate: true, job: true, hire: true },
     });
     if (!application) throw notFound("Application not found for your company");
-    if (application.hire) throw conflict("A hire record already exists for this application");
+    // A rejected hire (candidate declined / admin rejected) can be reopened;
+    // any other existing hire is final.
+    if (application.hire && application.hire.status !== "REJECTED") {
+      throw conflict("A hire record already exists for this application");
+    }
     if (application.status === "REJECTED" || application.status === "WITHDRAWN") {
       throw badRequest(`Cannot hire an application in status ${application.status}`);
     }
+    // The offer is the anchor of the success-fee model: hire only after OFFERED,
+    // so the fee always corresponds to a real offer the candidate accepted.
+    if (application.status !== "OFFERED") {
+      throw badRequest(
+        `Move the application to OFFERED before marking a hire (current status: ${application.status})`,
+      );
+    }
 
     const feePercent = env.FEE_PERCENT;
-    const feeAmount = Math.round((body.annualSalary * feePercent) / 100);
+    const feeAmount = placementFee(body.annualSalary, feePercent);
+    const check = salaryCheck(body.annualSalary, application.job, application.salaryExpectation);
 
     const hire = await prisma.$transaction(async (tx) => {
-      const created = await tx.hireRecord.create({
-        data: {
-          applicationId: application.id,
-          jobId: application.jobId,
-          companyId: company.id,
-          candidateId: application.candidateId,
-          annualSalary: body.annualSalary,
-          feePercent,
-          feeAmount,
-          title: body.title,
-          joiningDate: body.joiningDate ? new Date(body.joiningDate) : undefined,
-          offerLetterUrl: body.offerLetterUrl,
-        },
-        include: hireInclude,
-      });
+      const data = {
+        annualSalary: body.annualSalary,
+        feePercent,
+        feeAmount,
+        feeAgreedAt: new Date(),
+        salaryCheck: check,
+        title: body.title,
+        joiningDate: body.joiningDate ? new Date(body.joiningDate) : null,
+        offerLetterUrl: body.offerLetterUrl,
+        status: "PENDING_CANDIDATE_CONFIRMATION" as const,
+        hiredAt: new Date(),
+        candidateConfirmedAt: null,
+        verifiedAt: null,
+        verifiedById: null,
+        verificationNote: null,
+        invoiceRef: null,
+        paymentRef: null,
+        paidAt: null,
+      };
+      const created = application.hire
+        ? await tx.hireRecord.update({
+            where: { id: application.hire.id },
+            data,
+            include: hireInclude,
+          })
+        : await tx.hireRecord.create({
+            data: {
+              ...data,
+              applicationId: application.id,
+              jobId: application.jobId,
+              companyId: company.id,
+              candidateId: application.candidateId,
+            },
+            include: hireInclude,
+          });
       await tx.application.update({ where: { id }, data: { status: "HIRED" } });
       await tx.applicationStatusHistory.create({
         data: {
@@ -74,7 +109,7 @@ export async function hireRoutes(app: FastifyInstance) {
           toStatus: "HIRED",
           actorUserId: user.id,
           actorRole: "COMPANY",
-          note: `Marked hired at annual salary ${body.annualSalary}`,
+          note: `${application.hire ? "Re-marked" : "Marked"} hired at annual salary ${body.annualSalary}`,
         },
       });
       return created;
@@ -169,20 +204,48 @@ export async function hireRoutes(app: FastifyInstance) {
   // Candidate says they did not join (protects admin from verifying a phantom hire).
   app.post("/candidate/hires/:id/decline", { preHandler: [candidateOnly] }, async (req) => {
     const profile = await requireCandidateProfile(getUser(req).id);
+    const user = getUser(req);
     const { id } = req.params as { id: string };
     const hire = await prisma.hireRecord.findFirst({
       where: { id, candidateId: profile.id },
-      include: { company: true },
+      include: { company: true, job: true },
     });
     if (!hire) throw notFound("Hire record not found");
     if (hire.status !== "PENDING_CANDIDATE_CONFIRMATION") {
       throw badRequest(`Cannot decline joining from status ${hire.status}`);
     }
-    const updated = await prisma.hireRecord.update({
-      where: { id },
-      data: { status: "REJECTED", verificationNote: "Candidate declined: did not join via this hire" },
-      include: hireInclude,
+    const updated = await prisma.$transaction(async (tx) => {
+      const h = await tx.hireRecord.update({
+        where: { id },
+        data: { status: "REJECTED", verificationNote: "Candidate declined: did not join via this hire" },
+        include: hireInclude,
+      });
+      // The hire did not happen: reopen the application at the offer stage instead
+      // of leaving it stuck at HIRED.
+      await tx.application.update({ where: { id: hire.applicationId }, data: { status: "OFFERED" } });
+      await tx.applicationStatusHistory.create({
+        data: {
+          applicationId: hire.applicationId,
+          fromStatus: "HIRED",
+          toStatus: "OFFERED",
+          actorUserId: user.id,
+          actorRole: "CANDIDATE",
+          note: "Candidate declined the hire - application reopened",
+        },
+      });
+      return h;
     });
+
+    if (hire.company.ownerId) {
+      await notify(
+        hire.company.ownerId,
+        "HIRE_DECLINED_BY_CANDIDATE",
+        "Candidate did not join",
+        `The hire for ${hire.job.title} was declined by the candidate. The application is back at OFFERED.`,
+        { hireId: id },
+      );
+    }
+
     return { hire: updated };
   });
 }

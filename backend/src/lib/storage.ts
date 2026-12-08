@@ -92,9 +92,21 @@ export async function presignPut(key: string, contentType: string, expiresIn = 6
   );
 }
 
-export async function presignGet(key: string, expiresIn = 900): Promise<string> {
+export async function presignGet(
+  key: string,
+  expiresIn = 900,
+  downloadName?: string,
+): Promise<string> {
   await ensureBucket();
-  return getSignedUrl(s3(), new GetObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn });
+  const command = new GetObjectCommand({
+    Bucket: bucket(),
+    Key: key,
+    // Forces a download with a readable filename when opened.
+    ...(downloadName
+      ? { ResponseContentDisposition: `attachment; filename="${downloadName.replace(/["\\]/g, "")}"` }
+      : {}),
+  });
+  return getSignedUrl(s3(), command, { expiresIn });
 }
 
 export async function putObject(key: string, body: Buffer, contentType: string): Promise<void> {

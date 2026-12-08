@@ -57,11 +57,15 @@ export async function findLeadgenContact(input: {
   companyName: string;
 }): Promise<LeadgenContact | null> {
   const domain = normalizeCompanyDomain(input.domain);
+  // Must mirror leadgen's normalizeCompanyName (leadgen/src/db/discover-store.ts):
+  // runs of non-alphanumerics become a single space, then trim. Otherwise
+  // "Hesper AI" normalizes to "hesperai" here but is stored as "hesper ai".
   const normalizedName = input.companyName
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "");
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
   if (!domain && !normalizedName) return null;
 
   try {

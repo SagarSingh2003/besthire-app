@@ -39,13 +39,27 @@ function ownsKey(profileId: string, key: string): boolean {
   return key.startsWith(`candidates/${profileId}/`) && key.endsWith(".pdf") && !key.includes("..");
 }
 
+/** A safe display name for the stored PDF (never a path). */
+function displayName(raw: string | null | undefined, fallback: string): string {
+  const cleaned = (raw ?? "")
+    .replace(/[\\/\r\n\t"]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+  return cleaned || fallback;
+}
+
 const uploadUrlSchema = z.object({
   fileName: z.string().min(1).max(255),
   contentType: z.string().min(1).max(100),
   size: z.number().int().positive(),
 });
 
-const completeSchema = z.object({ objectKey: z.string().min(1).max(500) });
+const completeSchema = z.object({
+  objectKey: z.string().min(1).max(500),
+  // Original file name shown to the candidate and hiring company (optional).
+  fileName: z.string().min(1).max(255).optional(),
+});
 const extractTextSchema = z.object({ text: z.string().trim().min(80).max(50_000) });
 
 export async function resumeRoutes(app: FastifyInstance) {
@@ -90,11 +104,15 @@ export async function resumeRoutes(app: FastifyInstance) {
 
       const objectKey = `candidates/${profile.id}/${randomUUID()}.pdf`;
       await putObject(objectKey, body, PDF_CONTENT_TYPE);
+      const fileName = displayName(
+        (req.query as { fileName?: string }).fileName,
+        objectKey.split("/").pop() ?? "resume.pdf",
+      );
       const updated = await prisma.candidateProfile.update({
         where: { id: profile.id },
         data: {
           resumeObjectKey: objectKey,
-          resumeFileName: objectKey.split("/").pop() ?? "resume.pdf",
+          resumeFileName: fileName,
           resumeStatus: "UPLOADED",
           resumeUploadedAt: new Date(),
         },
@@ -114,7 +132,7 @@ export async function resumeRoutes(app: FastifyInstance) {
   app.post("/candidate/resume/complete", { preHandler: [candidateOnly] }, async (req) => {
     assertStorage();
     const profile = await requireCandidateProfile(getUser(req).id);
-    const { objectKey } = completeSchema.parse(req.body);
+    const { objectKey, fileName } = completeSchema.parse(req.body);
     if (!ownsKey(profile.id, objectKey)) throw badRequest("Invalid object key");
 
     const head = await headObject(objectKey);
@@ -128,7 +146,7 @@ export async function resumeRoutes(app: FastifyInstance) {
       where: { id: profile.id },
       data: {
         resumeObjectKey: objectKey,
-        resumeFileName: objectKey.split("/").pop() ?? "resume.pdf",
+        resumeFileName: displayName(fileName, objectKey.split("/").pop() ?? "resume.pdf"),
         resumeStatus: "UPLOADED",
         resumeUploadedAt: new Date(),
       },

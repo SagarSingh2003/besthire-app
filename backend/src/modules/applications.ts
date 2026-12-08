@@ -64,6 +64,14 @@ function recordHistory(
 }
 type ApplicationStatusHistoryActorRole = "CANDIDATE" | "COMPANY" | "ADMIN";
 
+/** Resume info frozen in the application snapshot (falls back to the live profile). */
+function snapshotResume(snapshot: unknown): { key: string | null; name: string | null } {
+  const candidate = (
+    snapshot as { candidate?: { resumeObjectKey?: string | null; resumeFileName?: string | null } } | null
+  )?.candidate;
+  return { key: candidate?.resumeObjectKey ?? null, name: candidate?.resumeFileName ?? null };
+}
+
 export async function applicationRoutes(app: FastifyInstance) {
   // -- One-click apply prefill -------------------------------------------------
   app.get("/applications/prefill/:jobId", { preHandler: [candidateOnly] }, async (req) => {
@@ -213,6 +221,7 @@ export async function applicationRoutes(app: FastifyInstance) {
         include: {
           job: { select: { id: true, title: true, slug: true, status: true } },
           hire: { select: { id: true, status: true, feeAmount: true, annualSalary: true } },
+          candidate: { select: { resumeObjectKey: true, resumeFileName: true } },
         },
         orderBy: [{ priorityScore: "desc" }, { createdAt: "desc" }],
         skip,
@@ -220,7 +229,19 @@ export async function applicationRoutes(app: FastifyInstance) {
       }),
       prisma.application.count({ where: where as never }),
     ]);
-    return { applications, page, limit, total };
+    // Surface only whether a resume exists (never the private object key).
+    const items = applications.map((application) => {
+      const { candidate, ...rest } = application;
+      const snap = snapshotResume(rest.profileSnapshot);
+      const hasResume = Boolean(snap.key ?? candidate.resumeObjectKey);
+      return {
+        ...rest,
+        resumeFileName: hasResume
+          ? (snap.name ?? candidate.resumeFileName ?? "resume.pdf")
+          : null,
+      };
+    });
+    return { applications: items, page, limit, total };
   };
 
   app.get("/company/applications", { preHandler: [companyOnly] }, async (req) => companyApplicationList(req));
@@ -241,12 +262,35 @@ export async function applicationRoutes(app: FastifyInstance) {
       },
     });
     if (!application) throw notFound("Application not found for your company");
-    // Resume files are private: mint a short-lived URL instead of exposing the object key.
+    // Resume files are private: mint a short-lived download URL instead of exposing the object key.
+    const snap = snapshotResume(application.profileSnapshot);
+    const resumeKey = snap.key ?? application.candidate.resumeObjectKey;
+    const resumeFileName = snap.name ?? application.candidate.resumeFileName ?? "resume.pdf";
     const resumeDownloadUrl =
-      application.candidate.resumeObjectKey && storageConfigured()
-        ? await presignGet(application.candidate.resumeObjectKey, 900)
+      resumeKey && storageConfigured()
+        ? await presignGet(resumeKey, 900, resumeFileName)
         : null;
     return { application, resumeDownloadUrl };
+
+  });
+
+  // Short-lived, forced-download URL for the resume attached to an application.
+  app.get("/company/applications/:id/resume", { preHandler: [companyOnly] }, async (req) => {
+    const company = await requireCompany(getUser(req).id);
+    const { id } = req.params as { id: string };
+    const application = await prisma.application.findFirst({
+      where: { id, job: { companyId: company.id } },
+      include: { candidate: { select: { resumeObjectKey: true, resumeFileName: true } } },
+    });
+    if (!application) throw notFound("Application not found for your company");
+    if (!storageConfigured()) throw badRequest("Resume storage is not configured");
+
+    const snap = snapshotResume(application.profileSnapshot);
+    const key = snap.key ?? application.candidate.resumeObjectKey;
+    if (!key) throw notFound("This candidate did not attach a resume");
+    const fileName = snap.name ?? application.candidate.resumeFileName ?? "resume.pdf";
+    const url = await presignGet(key, 900, fileName);
+    return { url, fileName, expiresIn: 900 };
   });
 
   app.patch("/company/applications/:id/status", { preHandler: [companyOnly] }, async (req) => {

@@ -53,6 +53,16 @@ export async function submitApplication(input: {
   });
   const job = await loadPublishedJob(input.jobId);
 
+  // Every application must be attributable to a company on BestHire. Scraped
+  // jobs have no owner, so an application there can never reach anyone (and
+  // could never produce a hire). Send candidates to the official apply link.
+  if (!job.company.ownerId) {
+    throw badRequest(
+      "This job was imported from an external source, so applications here can't reach the company. Apply on the company's site instead.",
+      { directApplyUrl: job.directApplyUrl ?? null },
+    );
+  }
+
   const existing = await prisma.application.findUnique({
     where: { jobId_candidateId: { jobId: job.id, candidateId: profile.id } },
   });
